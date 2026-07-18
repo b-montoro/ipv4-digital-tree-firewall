@@ -16,8 +16,15 @@ Uso:
 """
 
 import sys
-import pandas as pd
-import matplotlib.pyplot as plt
+
+try:
+    import pandas as pd
+    import matplotlib.pyplot as plt
+except ModuleNotFoundError as e:
+    missing = e.name
+    print(f"Erro: dependência Python ausente: {missing}")
+    print("Instale as dependências com: pip install -r ../requirements.txt")
+    sys.exit(1)
 
 CSV_PATH = sys.argv[1] if len(sys.argv) > 1 else "results.csv"
 OUT_DIR = "."

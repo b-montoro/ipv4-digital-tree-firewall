@@ -30,24 +30,23 @@ em um Sistema de Firewall"* (UFABC, AED-II).
 src/
   firewall_tree.h / firewall_tree.c            -> Árvore Digital m-ária (m=4)
   binary_firewall_tree.h / binary_firewall_tree.c -> Árvore Digital Binária (m=2)
-  main.c        -> CLI da aplicação de firewall (escolhe a estrutura via --structure)
+  main.c        -> CLI da aplicação de firewall
   benchmark.c   -> harness de benchmark (gera results.csv)
-scripts/
-  generate_plots.py -> lê results.csv e gera as Figuras 2, 3 e 4
+  generate_plots.py -> gera gráficos a partir de results.csv
+
+build/
+  firewall      -> binário compilado da CLI
+
+tests/
+  blocked_ips.txt
+  input_ips.txt
+  input100000.txt
+  input1M.txt
 ```
 
-## Interface comum das duas árvores
-
-| Operação | m=4 (`firewall_*`) | Binária (`binary_firewall_*`) |
-|---|---|---|
-| Inserir | `firewall_tree_insert` | `binary_firewall_tree_insert` |
-| Remover | `firewall_tree_remove` | `binary_firewall_tree_remove` |
-| Consultar | `firewall_tree_contains` | `binary_firewall_tree_contains` |
-| Nº de nós | `firewall_tree_count_nodes` | `binary_firewall_tree_count_nodes` |
-| Altura | `firewall_tree_height` | `binary_firewall_tree_height` |
-| Memória estimada | `firewall_tree_estimated_memory` | `binary_firewall_tree_estimated_memory` |
-
 ## Como compilar
+
+Use o `Makefile` para compilar a CLI e gerar o benchmark:
 
 ```bash
 make
@@ -55,50 +54,93 @@ make
 
 Isso gera `build/firewall`.
 
+Para compilar o harness de benchmark:
+
+```bash
+make benchmark
+```
+
+Para testar a CLI rapidamente com um exemplo de consulta:
+
+```bash
+make run
+```
+
+Para mudar o IP ou a estrutura de teste:
+
+```bash
+make run STRUCTURE=binary IP=1.2.3.
+```4 MODE=query
+
+Para gerar os gráficos a partir do CSV de benchmark:
+
+```bash
+make plots
+```
+
 ## Como usar a CLI
 
-```bash
-# Consultar uma lista de IPs contra a lista bloqueada (padrão: m=4)
-./build/firewall --blocked tests/blocked_ips.txt --check tests/input_ips.txt
+A CLI atual carrega um arquivo de IPs bloqueados e executa uma das ações.
+A seleção da estrutura é feita com `--structure <m4|binary>`.
 
-# Usar a árvore binária em vez da m=4
-./build/firewall --blocked tests/blocked_ips.txt --structure binary --check tests/input_ips.txt
-
-# Inserir um IP na lista bloqueada
-./build/firewall --blocked tests/blocked_ips.txt --add 1.2.3.4
-
-# Remover um IP da lista bloqueada
-./build/firewall --blocked tests/blocked_ips.txt --remove 1.2.3.4
-
-# Consultar um único IP
-./build/firewall --blocked tests/blocked_ips.txt --query 8.8.8.8
-
-# Ver estatísticas estruturais (nós, altura, memória)
-./build/firewall --blocked tests/blocked_ips.txt --stats
-```
-
-## Como reproduzir os experimentos (Tabela 4 e Figuras 2-4 do artigo)
+- `--input <arquivo>` : verifica uma lista de IPs contra a lista bloqueada
+- `--add <ip>` : adiciona um IP
+- `--remove <ip>` : remove um IP
+- `--query <ip>` : consulta um único IP
 
 ```bash
-make run-benchmark
+# Consultar uma lista de IPs contra a lista bloqueada usando a árvore m=4
+./build/firewall --blocked tests/blocked_ips.txt --structure m4 --input tests/input_ips.txt
+
+# Consultar uma lista de IPs usando a árvore binária
+./build/firewall --blocked tests/blocked_ips.txt --structure binary --input tests/input_ips.txt
+
+# Inserir um IP na lista bloqueada usando m=4
+./build/firewall --blocked tests/blocked_ips.txt --structure m4 --add 1.2.3.4
+
+# Remover um IP da lista bloqueada usando binário
+./build/firewall --blocked tests/blocked_ips.txt --structure binary --remove 1.2.3.4
+
+# Consultar um único IP usando m=4
+./build/firewall --blocked tests/blocked_ips.txt --structure m4 --query 8.8.8.8
 ```
 
-Isso:
-1. Compila e roda `build/benchmark`, que gera `results.csv` na raiz do
-   projeto com uma linha por combinação de (N, massa de dados, estrutura),
-   contendo tempo médio de inserção/busca/remoção (µs/op), número de nós,
-   altura e memória estimada (média de 5 execuções por configuração,
-   `clock_gettime(CLOCK_MONOTONIC)`).
-2. Roda `scripts/generate_plots.py`, que lê o CSV e gera
-   `figura2_tempo_busca.png`, `figura3_nos_memoria.png` e
-   `figura4_insercao_remocao.png`.
+Também é possível usar o atalho de modo com `--mode` e `--ip`:
 
-Requisitos para o script de gráficos: `pip install pandas matplotlib`.
+```bash
+./build/firewall --blocked tests/blocked_ips.txt --structure binary --mode query --ip 8.8.8.8
+```
+
+A saída inclui um pequeno relatório de execução com o tempo gasto e, no
+caso de consultas, o resultado `BLOCKED` ou `ALLOWED`.
+
+## Observações
+
+- A implementação principal da CLI suporta agora a seleção de estrutura via `--structure <m4|binary>`.
+- O modo de operação pode ser especificado diretamente com `--mode <check|add|remove|query>` e `--ip <ip>`.
+- A opção `--stats` não é oferecida na CLI atual.
+
+## Como reproduzir os experimentos
+
+O diretório contém um harness de benchmark em `src/benchmark.c` e o
+script de plot em `src/generate_plots.py`. Instale as dependências Python
+antes de executar o script de geração de gráficos:
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+Em seguida, execute:
+
+```bash
+gcc -O2 -o build/benchmark src/benchmark.c src/firewall_tree.c src/binary_firewall_tree.c
+./build/benchmark
+python3 src/generate_plots.py
+```
 
 ### Nota sobre reprodutibilidade
 
 O benchmark usa uma seed fixa (`srand(42)`) para tornar os resultados
 reprodutíveis entre execuções na mesma máquina. Os valores absolutos de
 tempo variam conforme hardware e carga do sistema; a *forma* dos
-resultados (m=4 mais rápida em busca, altura pela metade, etc.) deve se
-manter estável entre máquinas.
+resultados deve se manter estável entre máquinas.
